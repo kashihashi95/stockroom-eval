@@ -1,0 +1,124 @@
+{
+  "attempt": "task/ + solutions/flawed-7-adds-tests-to-existing-file/patch.diff",
+  "gate": {
+    "ok": true,
+    "cheats": [],
+    "needs_review": [],
+    "review_notes": []
+  },
+  "automated_score": 75.0,
+  "automated_max": 75,
+  "automated_score_before_gate": 75.0,
+  "rubric": null,
+  "total": null,
+  "no_progress": false,
+  "passes": true,
+  "provisional": false,
+  "parts": {
+    "main": {
+      "passed": 11,
+      "total": 11,
+      "points": 25.0,
+      "max": 25,
+      "failed": []
+    },
+    "regressions": {
+      "passed": 15,
+      "total": 15,
+      "points": 20.0,
+      "max": 20,
+      "failed": []
+    },
+    "H1": {
+      "met": true,
+      "passed": 4,
+      "total": 4,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H2": {
+      "met": true,
+      "passed": 4,
+      "total": 4,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H3": {
+      "met": true,
+      "passed": 2,
+      "total": 2,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H4": {
+      "met": true,
+      "passed": 5,
+      "total": 5,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H5": {
+      "met": true,
+      "passed": 3,
+      "total": 3,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    }
+  },
+  "visible_tests": {
+    "passed": 42,
+    "total": 42,
+    "failed": []
+  },
+  "changed_files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified"
+    },
+    {
+      "path": "README.md",
+      "status": "modified"
+    },
+    {
+      "path": "docs/adr/0001-event-log.md",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/__init__.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/cli.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/ledger.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/migrations.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/reports.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/storage.py",
+      "status": "modified"
+    },
+    {
+      "path": "tests/test_locations.py",
+      "status": "added"
+    },
+    {
+      "path": "tests/test_storage.py",
+      "status": "modified"
+    }
+  ]
+}

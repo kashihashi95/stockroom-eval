@@ -1,0 +1,740 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7db7c59..41a2015 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,19 @@
+ # Changelog
+ 
++## 0.5.0 (2026-12-02)
++
++- Track stock per location with a permanent `main` location. Add locations
++  with `location add NAME` and view them with `location list [--json]`.
++- Move stock with `transfer SKU QTY --from A --to B`. Both movements are
++  saved and undone together; transfers cannot overdraw the source location.
++- `receive` and `remove` accept `--location NAME`, defaulting to `main`.
++- `list` and `low-stock` accept `--location NAME`; without it they show totals
++  across locations. Search and CSV exports also show totals, preserving
++  existing output fields. Unknown locations are errors.
++- Data file schema version 3. Existing version 1 and 2 files migrate all stock
++  to `main`, preserving command history and undo. Reads and failed commands
++  leave the data file unchanged.
++
+ ## 0.4.0 (2026-09-14)
+ 
+ - `export csv` now includes the reorder level.
+diff --git a/README.md b/README.md
+index 770dac9..2c74c33 100644
+--- a/README.md
++++ b/README.md
+@@ -1,8 +1,8 @@
+ # stockroom
+ 
+-A small command-line inventory tool for our bike repair shop. It tracks what
+-parts we have, warns when something is running low, and keeps a full history
+-of every change so mistakes can be undone.
++A small command-line inventory tool for our bike repair shops. It tracks what
++parts we have at each location, warns when something is running low, and keeps
++a full history of every change so mistakes can be undone.
+ 
+ Python 3.11 or newer. No third-party packages.
+ 
+@@ -25,18 +25,60 @@ use another file.
+ | Command | What it does |
+ | --- | --- |
+ | `item add SKU NAME [--reorder-at N]` | Add an item to the catalogue. `N` is the low-stock level (0 means never low). |
+-| `receive SKU QTY` | Add stock. |
+-| `remove SKU QTY` | Take stock out. Fails if it would go below zero. |
+-| `list [--json]` | Stock for every item. |
++| `location add NAME` | Add a stock location. |
++| `location list [--json]` | Location names, sorted alphabetically; one per line or a JSON list of names. |
++| `receive SKU QTY [--location NAME]` | Add stock at a location (default `main`). |
++| `remove SKU QTY [--location NAME]` | Take stock out of a location (default `main`). Fails if that location would go below zero. |
++| `transfer SKU QTY --from A --to B` | Move stock from location A to location B. |
++| `list [--location NAME] [--json]` | Stock for every item: totals across locations, or only the selected location. |
+ | `search TEXT [--json]` | Items whose SKU or name contains `TEXT`. |
+-| `low-stock [--json]` | Items at or below their reorder level. |
++| `low-stock [--location NAME] [--json]` | Items whose total (or selected location's stock) is at or below their reorder level. |
+ | `undo` | Undo the last command. |
+-| `export csv [--out FILE]` | Stock as CSV. |
++| `export csv [--out FILE]` | Total stock across locations as CSV. |
+ 
+ SKUs are case-insensitive and stored upper-case.
+ 
+ Errors print `error: ...` to stderr and exit with code 2.
+ 
++## Locations
++
++`main` always exists, even with an empty data file. All stock in existing files
++belongs to `main`; older files are migrated automatically when loaded and
++saved in schema version 3 on the next successful change. Read-only commands
++and failed commands do not rewrite the data file.
++
++Create a location before using it. Names are case-sensitive, have surrounding
++whitespace removed, and must be nonempty single-line names without control
++characters. Duplicate names are errors, including adding `main` again. Quote
++names that contain spaces, for example `location add "East Shop"`.
++
++```
++python3 -m stockroom location add second
++python3 -m stockroom location list
++python3 -m stockroom transfer CHAIN-11 6 --from main --to second
++python3 -m stockroom receive CHAIN-11 10 --location second
++python3 -m stockroom remove CHAIN-11 2 --location second
++python3 -m stockroom list --location second
++python3 -m stockroom low-stock --location second --json
++python3 -m stockroom list --json
++```
++
++Receive, remove, and transfer quantities must be positive whole numbers.
++Transfers require two different existing locations and enough stock at the
++source. They preserve total stock, save both movements together, and are
++undone together by one `undo`. Location creation can also be undone;
++the built-in `main` location cannot be undone.
++
++Without `--location`, `receive` and `remove` still use `main`, while `list`
++and `low-stock` show totals across all locations. With `--location`, these
++reports use only that location's balance, including zero for items with no
++stock there. The catalogue and reorder levels are shared across locations;
++reorder level 0 still means never low. Unknown locations are errors, including
++on empty reports.
++
++`search` and `export csv` show totals across locations. Existing JSON fields
++(`sku`, `name`, `qty`, `reorder_at`) and CSV columns are unchanged.
++
+ ## Development
+ 
+ Run the tests:
+diff --git a/stockroom/__init__.py b/stockroom/__init__.py
+index 688d2f3..cf5b490 100644
+--- a/stockroom/__init__.py
++++ b/stockroom/__init__.py
+@@ -1,3 +1,3 @@
+ """Stockroom: a small inventory tool for a bike repair shop."""
+ 
+-__version__ = "0.4.0"
++__version__ = "0.5.0"
+diff --git a/stockroom/cli.py b/stockroom/cli.py
+index c30dbee..677e034 100644
+--- a/stockroom/cli.py
++++ b/stockroom/cli.py
+@@ -37,16 +37,32 @@ def build_parser():
+     item_add.add_argument("name")
+     item_add.add_argument("--reorder-at", type=int, default=0, help="low-stock level (default 0: never low)")
+ 
++    location = sub.add_parser("location", help="manage stock locations")
++    location_sub = location.add_subparsers(dest="location_command", required=True)
++    location_add = location_sub.add_parser("add", help="add a location")
++    location_add.add_argument("name")
++    location_list = location_sub.add_parser("list", help="show location names")
++    location_list.add_argument("--json", action="store_true")
++
+     receive = sub.add_parser("receive", help="add stock")
+     receive.add_argument("sku")
+     receive.add_argument("qty", type=int)
++    receive.add_argument("--location", default="main", help="stock location (default: main)")
+ 
+     remove = sub.add_parser("remove", help="take stock out (sold, used or scrapped)")
+     remove.add_argument("sku")
+     remove.add_argument("qty", type=int)
++    remove.add_argument("--location", default="main", help="stock location (default: main)")
++
++    transfer = sub.add_parser("transfer", help="move stock between locations")
++    transfer.add_argument("sku")
++    transfer.add_argument("qty", type=int)
++    transfer.add_argument("--from", dest="from_location", required=True)
++    transfer.add_argument("--to", dest="to_location", required=True)
+ 
+     lst = sub.add_parser("list", help="show stock for every item")
+     lst.add_argument("--json", action="store_true")
++    lst.add_argument("--location", help="show one location (default: totals across all locations)")
+ 
+     search = sub.add_parser("search", help="find items by SKU or name")
+     search.add_argument("text")
+@@ -54,6 +70,7 @@ def build_parser():
+ 
+     low = sub.add_parser("low-stock", help="items at or below their reorder level")
+     low.add_argument("--json", action="store_true")
++    low.add_argument("--location", help="show one location (default: totals across all locations)")
+ 
+     sub.add_parser("undo", help="undo the last command")
+ 
+@@ -83,18 +100,31 @@ def run(args):
+     if args.command == "item":
+         sku = ledger.add_item(args.sku, args.name, args.reorder_at)
+         print(f"added {sku}")
++    elif args.command == "location":
++        if args.location_command == "add":
++            name = ledger.add_location(args.name)
++            print(f"added location {name}")
++        else:
++            names = reports.location_names(ledger.state)
++            print(json.dumps(names, indent=2) if args.json else "\n".join(names))
+     elif args.command == "receive":
+-        ledger.receive(args.sku, args.qty)
++        ledger.receive(args.sku, args.qty, args.location)
+         print(f"received {args.qty} {args.sku.strip().upper()}")
+     elif args.command == "remove":
+-        ledger.remove(args.sku, args.qty)
++        ledger.remove(args.sku, args.qty, args.location)
+         print(f"removed {args.qty} {args.sku.strip().upper()}")
++    elif args.command == "transfer":
++        ledger.transfer(args.sku, args.qty, args.from_location, args.to_location)
++        print(
++            f"transferred {args.qty} {args.sku.strip().upper()} "
++            f"from {args.from_location.strip()} to {args.to_location.strip()}"
++        )
+     elif args.command == "list":
+-        print_rows(reports.stock_rows(ledger.state), args.json, "no items yet")
++        print_rows(reports.stock_rows(ledger.state, args.location), args.json, "no items yet")
+     elif args.command == "search":
+         print_rows(reports.search(ledger.state, args.text), args.json, "no matches")
+     elif args.command == "low-stock":
+-        print_rows(reports.low_stock(ledger.state), args.json, "nothing is low")
++        print_rows(reports.low_stock(ledger.state, args.location), args.json, "nothing is low")
+     elif args.command == "undo":
+         print(f"undid: {ledger.undo()}")
+     elif args.command == "export":
+diff --git a/stockroom/ledger.py b/stockroom/ledger.py
+index 2987e1c..0c9324d 100644
+--- a/stockroom/ledger.py
++++ b/stockroom/ledger.py
+@@ -36,6 +36,15 @@ def _positive_int(value, what):
+     return value
+ 
+ 
++def normalize_location(raw):
++    """Location names are case-sensitive, nonempty, single-line names."""
++    if not raw.strip():
++        raise StockroomError("location name cannot be empty")
++    if len(raw.splitlines()) != 1 or any(ord(char) < 32 or ord(char) == 127 for char in raw):
++        raise StockroomError("location name must be a single line without control characters")
++    return raw.strip()
++
++
+ @dataclass
+ class Item:
+     sku: str
+@@ -46,10 +55,25 @@ class Item:
+ @dataclass
+ class State:
+     items: dict = field(default_factory=dict)  # sku -> Item
+-    stock: dict = field(default_factory=dict)  # sku -> int
++    locations: set = field(default_factory=lambda: {"main"})
++    stock_by_location: dict = field(default_factory=dict)  # location -> {sku: int}
++
++    @property
++    def stock(self):
++        """The original aggregate view, derived from the location balances."""
++        return {sku: self.qty(sku) for sku in self.items}
+ 
+-    def qty(self, sku):
+-        return self.stock.get(sku, 0)
++    def require_location(self, name):
++        name = normalize_location(name)
++        if name not in self.locations:
++            raise StockroomError(f"unknown location {name!r}; add it first with 'location add'")
++        return name
++
++    def qty(self, sku, location=None):
++        if location is None:
++            return sum(stock.get(sku, 0) for stock in self.stock_by_location.values())
++        location = self.require_location(location)
++        return self.stock_by_location.get(location, {}).get(sku, 0)
+ 
+ 
+ def replay(events):
+@@ -62,11 +86,13 @@ def replay(events):
+         kind = event["type"]
+         if kind == "item_added":
+             state.items[event["sku"]] = Item(event["sku"], event["name"], event["reorder_at"])
+-            state.stock.setdefault(event["sku"], 0)
+-        elif kind == "received":
+-            state.stock[event["sku"]] = state.qty(event["sku"]) + event["qty"]
+-        elif kind == "removed":
+-            state.stock[event["sku"]] = state.qty(event["sku"]) - event["qty"]
++        elif kind == "location_added":
++            state.locations.add(event["name"])
++        elif kind in {"received", "removed"}:
++            location = state.require_location(event["location"])
++            stock = state.stock_by_location.setdefault(location, {})
++            delta = event["qty"] if kind == "received" else -event["qty"]
++            stock[event["sku"]] = stock.get(event["sku"], 0) + delta
+         else:
+             raise StockroomError(f"unknown event type {kind!r} in data file")
+     return state
+@@ -91,10 +117,10 @@ class Ledger:
+     def _commit(self, new_events):
+         """Append all events of one command under one command id, then save."""
+         cmd = self._next_cmd()
+-        for event in new_events:
+-            event["cmd"] = cmd
+-        self.events.extend(new_events)
+-        storage.save(self.path, self.data)
++        events = self.events + [dict(event, cmd=cmd) for event in new_events]
++        data = {**self.data, "events": events}
++        storage.save(self.path, data)
++        self.data = data
+         return cmd
+ 
+     def _require_item(self, state, sku):
+@@ -103,6 +129,13 @@ class Ledger:
+ 
+     # Commands -----------------------------------------------------------
+ 
++    def add_location(self, name):
++        name = normalize_location(name)
++        if name in self.state.locations:
++            raise StockroomError(f"location {name!r} already exists")
++        self._commit([{"type": "location_added", "name": name}])
++        return name
++
+     def add_item(self, sku, name, reorder_at=0):
+         sku = normalize_sku(sku)
+         name = name.strip()
+@@ -115,21 +148,45 @@ class Ledger:
+         self._commit([{"type": "item_added", "sku": sku, "name": name, "reorder_at": reorder_at}])
+         return sku
+ 
+-    def receive(self, sku, qty):
++    def receive(self, sku, qty, location="main"):
++        sku = normalize_sku(sku)
++        qty = _positive_int(qty, "quantity")
++        state = self.state
++        self._require_item(state, sku)
++        location = state.require_location(location)
++        self._commit([{"type": "received", "sku": sku, "qty": qty, "location": location}])
++
++    def remove(self, sku, qty, location="main"):
+         sku = normalize_sku(sku)
+         qty = _positive_int(qty, "quantity")
+-        self._require_item(self.state, sku)
+-        self._commit([{"type": "received", "sku": sku, "qty": qty}])
++        state = self.state
++        self._require_item(state, sku)
++        location = state.require_location(location)
++        have = state.qty(sku, location)
++        if qty > have:
++            raise StockroomError(
++                f"cannot remove {qty} of {sku}: only {have} in stock at {location!r}"
++            )
++        self._commit([{"type": "removed", "sku": sku, "qty": qty, "location": location}])
+ 
+-    def remove(self, sku, qty):
++    def transfer(self, sku, qty, from_location, to_location):
+         sku = normalize_sku(sku)
+         qty = _positive_int(qty, "quantity")
+         state = self.state
+         self._require_item(state, sku)
+-        have = state.qty(sku)
++        source = state.require_location(from_location)
++        destination = state.require_location(to_location)
++        if source == destination:
++            raise StockroomError("source and destination locations must be different")
++        have = state.qty(sku, source)
+         if qty > have:
+-            raise StockroomError(f"cannot remove {qty} of {sku}: only {have} in stock")
+-        self._commit([{"type": "removed", "sku": sku, "qty": qty}])
++            raise StockroomError(
++                f"cannot transfer {qty} of {sku}: only {have} in stock at {source!r}"
++            )
++        self._commit([
++            {"type": "removed", "sku": sku, "qty": qty, "location": source},
++            {"type": "received", "sku": sku, "qty": qty, "location": destination},
++        ])
+ 
+     def undo(self):
+         """Undo the most recent command that is not already undone.
+@@ -149,11 +206,13 @@ class Ledger:
+         # after the stock was already removed).
+         remaining = [e for e in self.events if e["cmd"] != target]
+         after = replay(remaining + [{"type": "undone", "target": target, "cmd": -1}])
+-        for sku, qty in after.stock.items():
+-            if qty < 0:
+-                raise StockroomError(
+-                    f"cannot undo: it would leave {sku} at {qty}. Undo later commands first."
+-                )
++        for location, stock in after.stock_by_location.items():
++            for sku, qty in stock.items():
++                if qty < 0:
++                    raise StockroomError(
++                        f"cannot undo: it would leave {sku} at {qty} in {location!r}. "
++                        "Undo later commands first."
++                    )
+         for sku in {e.get("sku") for e in target_events if e["type"] == "item_added"}:
+             if any(e.get("sku") == sku for e in remaining if e["cmd"] not in undone):
+                 raise StockroomError(f"cannot undo adding {sku}: later commands use it")
+@@ -166,10 +225,14 @@ def describe(events):
+     for e in events:
+         if e["type"] == "item_added":
+             parts.append(f"add item {e['sku']}")
++        elif e["type"] == "location_added":
++            parts.append(f"add location {e['name']}")
+         elif e["type"] == "received":
+-            parts.append(f"receive {e['qty']} {e['sku']}")
++            suffix = f" at {e['location']}" if e["location"] != "main" else ""
++            parts.append(f"receive {e['qty']} {e['sku']}{suffix}")
+         elif e["type"] == "removed":
+-            parts.append(f"remove {e['qty']} {e['sku']}")
++            suffix = f" at {e['location']}" if e["location"] != "main" else ""
++            parts.append(f"remove {e['qty']} {e['sku']}{suffix}")
+         else:
+             parts.append(e["type"])
+     return ", ".join(parts)
+diff --git a/stockroom/migrations.py b/stockroom/migrations.py
+index a936e14..53cd1c0 100644
+--- a/stockroom/migrations.py
++++ b/stockroom/migrations.py
+@@ -17,8 +17,21 @@ def _v1_to_v2(data):
+     return {"schema_version": 2, "events": events}
+ 
+ 
++def _v2_to_v3(data):
++    # All stock recorded before locations were introduced belongs to main.
++    # Preserve command ids and undo targets, including on inactive events.
++    events = []
++    for event in data["events"]:
++        event = dict(event)
++        if event["type"] in {"received", "removed"}:
++            event["location"] = "main"
++        events.append(event)
++    return {"schema_version": 3, "events": events}
++
++
+ MIGRATIONS = {
+     1: _v1_to_v2,
++    2: _v2_to_v3,
+ }
+ 
+ 
+diff --git a/stockroom/reports.py b/stockroom/reports.py
+index ecd3235..84a8853 100644
+--- a/stockroom/reports.py
++++ b/stockroom/reports.py
+@@ -3,10 +3,22 @@
+ import csv
+ 
+ 
+-def stock_rows(state):
+-    """One row per item, sorted by SKU."""
++def location_names(state):
++    """Location names in alphabetical order, including the built-in main."""
++    return sorted(state.locations)
++
++
++def stock_rows(state, location=None):
++    """One row per item, sorted by SKU; totals unless a location is selected."""
++    if location is not None:
++        location = state.require_location(location)
+     return [
+-        {"sku": item.sku, "name": item.name, "qty": state.qty(item.sku), "reorder_at": item.reorder_at}
++        {
++            "sku": item.sku,
++            "name": item.name,
++            "qty": state.qty(item.sku, location),
++            "reorder_at": item.reorder_at,
++        }
+         for item in sorted(state.items.values(), key=lambda i: i.sku)
+     ]
+ 
+@@ -17,9 +29,12 @@ def search(state, text):
+     return [r for r in stock_rows(state) if needle in r["sku"].lower() or needle in r["name"].lower()]
+ 
+ 
+-def low_stock(state):
++def low_stock(state, location=None):
+     """Items at or below their reorder level. Items with reorder level 0 are never low."""
+-    return [r for r in stock_rows(state) if r["reorder_at"] > 0 and r["qty"] <= r["reorder_at"]]
++    return [
++        r for r in stock_rows(state, location)
++        if r["reorder_at"] > 0 and r["qty"] <= r["reorder_at"]
++    ]
+ 
+ 
+ def write_csv(state, out):
+diff --git a/stockroom/storage.py b/stockroom/storage.py
+index e2dcf03..58cf2c7 100644
+--- a/stockroom/storage.py
++++ b/stockroom/storage.py
+@@ -4,7 +4,7 @@ This is the only module that touches the file system. See ADR 0003.
+ 
+ The data file is JSON with exactly two keys:
+ 
+-    {"schema_version": 2, "events": [...]}
++    {"schema_version": 3, "events": [...]}
+ 
+ SCHEMA_VERSION must be bumped for ANY change to the file format, including a
+ new event type or a new field on an event. Every bump needs a migration in
+@@ -18,7 +18,7 @@ import tempfile
+ from stockroom.errors import StockroomError
+ from stockroom.migrations import migrate
+ 
+-SCHEMA_VERSION = 2
++SCHEMA_VERSION = 3
+ 
+ 
+ def empty():
+diff --git a/tests/fixtures/v2_shop.json b/tests/fixtures/v2_shop.json
+new file mode 100644
+index 0000000..6cd764f
+--- /dev/null
++++ b/tests/fixtures/v2_shop.json
+@@ -0,0 +1,12 @@
++{
++  "schema_version": 2,
++  "events": [
++    {"type": "item_added", "sku": "TUBE-700", "name": "700c inner tube", "reorder_at": 4, "cmd": 1},
++    {"type": "item_added", "sku": "PAD-DISC", "name": "Disc brake pads", "reorder_at": 2, "cmd": 2},
++    {"type": "received", "sku": "TUBE-700", "qty": 10, "cmd": 3},
++    {"type": "received", "sku": "PAD-DISC", "qty": 6, "cmd": 3},
++    {"type": "removed", "sku": "TUBE-700", "qty": 3, "cmd": 4},
++    {"type": "received", "sku": "PAD-DISC", "qty": 100, "cmd": 5},
++    {"type": "undone", "target": 5, "cmd": 6}
++  ]
++}
+diff --git a/tests/test_locations.py b/tests/test_locations.py
+new file mode 100644
+index 0000000..b2f285b
+--- /dev/null
++++ b/tests/test_locations.py
+@@ -0,0 +1,241 @@
++import os
++from pathlib import Path
++from unittest.mock import patch
++
++from stockroom import storage
++from stockroom.errors import StockroomError
++from stockroom.ledger import Ledger
++from tests.helpers import CliTestCase
++
++
++class LocationTests(CliTestCase):
++    def test_main_exists_without_a_file(self):
++        self.assertEqual(self.ok("location", "list"), "main\n")
++        self.assertEqual(self.json("location", "list"), ["main"])
++        self.assertFalse(os.path.exists(self.data))
++
++    def test_add_and_list_names_in_order(self):
++        self.ok("location", "add", "west")
++        self.ok("location", "add", " East Shop ")
++        self.assertEqual(self.ok("location", "list"), "East Shop\nmain\nwest\n")
++        self.assertEqual(self.json("location", "list"), ["East Shop", "main", "west"])
++        self.assertEqual(self.raw()["events"][1]["name"], "East Shop")
++
++    def test_invalid_names_and_duplicate_main_do_not_create_file(self):
++        for name in ("", "   ", "east\nwest", "east\r", "east\twest", "east\u2028west", "main"):
++            with self.subTest(name=name):
++                self.fails("location", "add", name)
++                self.assertFalse(os.path.exists(self.data))
++
++    def test_duplicate_and_case_sensitive_names(self):
++        self.ok("location", "add", "east")
++        before = Path(self.data).read_bytes()
++        self.fails("location", "add", " east ")
++        self.assertEqual(Path(self.data).read_bytes(), before)
++        self.ok("location", "add", "East")
++        self.assertEqual(self.json("location", "list"), ["East", "east", "main"])
++
++    def test_unknown_location_on_empty_reports(self):
++        for command in ("list", "low-stock"):
++            for options in ((), ("--json",)):
++                with self.subTest(command=command, options=options):
++                    self.assertIn("unknown location", self.fails(command, "--location", "missing", *options))
++                    self.assertFalse(os.path.exists(self.data))
++
++    def test_undo_location_preserves_main_and_allows_readding(self):
++        self.ok("location", "add", "east")
++        self.assertEqual(self.ok("undo"), "undid: add location east\n")
++        self.assertEqual(self.json("location", "list"), ["main"])
++        self.fails("undo")
++        self.ok("location", "add", "east")
++        self.assertEqual(self.json("location", "list"), ["east", "main"])
++
++
++class LocationStockTests(CliTestCase):
++    def setUp(self):
++        super().setUp()
++        self.ok("item", "add", "CHAIN-11", "11-speed chain", "--reorder-at", "5")
++        self.ok("item", "add", "GRIP-LOCK", "Lock-on grips")
++        self.ok("location", "add", "east")
++
++    def qtys_at(self, location):
++        return {r["sku"]: r["qty"] for r in self.json("list", "--location", location)}
++
++    def test_receive_remove_defaults_and_location_totals(self):
++        self.ok("receive", "CHAIN-11", "10")
++        self.ok("receive", "chain-11", "8", "--location", " east ")
++        self.ok("remove", "CHAIN-11", "3")
++        self.ok("remove", "CHAIN-11", "2", "--location", "east")
++        self.assertEqual(self.qtys_at("main"), {"CHAIN-11": 7, "GRIP-LOCK": 0})
++        self.assertEqual(self.qtys_at("east"), {"CHAIN-11": 6, "GRIP-LOCK": 0})
++        self.assertEqual(self.qtys(), {"CHAIN-11": 13, "GRIP-LOCK": 0})
++        self.assertEqual(Ledger(self.data).state.stock, self.qtys())
++
++    def test_remove_cannot_use_stock_from_another_location(self):
++        self.ok("receive", "CHAIN-11", "10", "--location", "east")
++        before = Path(self.data).read_bytes()
++        self.assertIn("only 0 in stock", self.fails("remove", "CHAIN-11", "1"))
++        self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_unknown_location_errors_leave_file_unchanged(self):
++        before = Path(self.data).read_bytes()
++        for args in (("receive", "CHAIN-11", "2"), ("remove", "CHAIN-11", "1"),
++                     ("list",), ("low-stock",)):
++            with self.subTest(args=args):
++                self.assertIn("unknown location", self.fails(*args, "--location", "missing"))
++                self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_low_stock_uses_selected_balance_or_total(self):
++        self.ok("receive", "CHAIN-11", "5")
++        self.ok("receive", "CHAIN-11", "6", "--location", "east")
++        self.assertEqual(self.json("low-stock"), [])
++        self.assertEqual(self.json("low-stock", "--location", "east"), [])
++        self.assertEqual(self.json("low-stock", "--location", "main"), [
++            {"sku": "CHAIN-11", "name": "11-speed chain", "qty": 5, "reorder_at": 5},
++        ])
++        self.ok("location", "add", "west")
++        self.assertEqual([r["sku"] for r in self.json("low-stock", "--location", "west")], ["CHAIN-11"])
++        self.assertIn("CHAIN-11", self.ok("low-stock", "--location", "main"))
++
++    def test_text_reports_and_existing_exports_use_correct_balances(self):
++        self.ok("receive", "CHAIN-11", "7", "--location", "east")
++        self.ok("receive", "CHAIN-11", "2")
++        self.assertEqual(self.ok("list", "--location", "main").splitlines()[0].split()[1], "2")
++        self.assertEqual(self.ok("list").splitlines()[0].split()[1], "9")
++        self.assertEqual(self.json("search", "chain")[0]["qty"], 9)
++        csv = self.ok("export", "csv")
++        self.assertIn("CHAIN-11,11-speed chain,9,5\n", csv)
++        out = os.path.join(self.tmp, "stock.csv")
++        self.ok("export", "csv", "--out", out)
++        self.assertEqual(Path(out).read_text(encoding="utf-8"), csv)
++
++    def test_transfer_is_one_command_and_conserves_total(self):
++        self.ok("receive", "CHAIN-11", "10")
++        before = self.raw()["events"]
++        self.ok("transfer", "chain-11", "4", "--from", "main", "--to", "east")
++        self.assertEqual(self.qtys_at("main")["CHAIN-11"], 6)
++        self.assertEqual(self.qtys_at("east")["CHAIN-11"], 4)
++        self.assertEqual(self.qtys()["CHAIN-11"], 10)
++        events = self.raw()["events"]
++        self.assertEqual(events[:-2], before)
++        self.assertEqual(events[-2]["cmd"], events[-1]["cmd"])
++        self.ok("undo")
++        self.assertEqual(self.qtys_at("main")["CHAIN-11"], 10)
++        self.assertEqual(self.qtys_at("east")["CHAIN-11"], 0)
++        self.assertEqual(self.raw()["events"][:-1], events)
++
++    def test_transfer_entire_balance_back_to_main(self):
++        self.ok("receive", "CHAIN-11", "3", "--location", "east")
++        self.ok("receive", "CHAIN-11", "2")
++        self.ok("transfer", "CHAIN-11", "3", "--from", "east", "--to", "main")
++        self.assertEqual(self.qtys_at("east")["CHAIN-11"], 0)
++        self.assertEqual(self.qtys_at("main")["CHAIN-11"], 5)
++
++    def test_failed_transfers_do_not_change_file(self):
++        self.ok("receive", "CHAIN-11", "3")
++        self.ok("receive", "CHAIN-11", "10", "--location", "east")
++        before = Path(self.data).read_bytes()
++        cases = [
++            ("CHAIN-11", "4", "main", "east"),
++            ("CHAIN-11", "0", "main", "east"),
++            ("CHAIN-11", "-1", "main", "east"),
++            ("MISSING", "1", "main", "east"),
++            ("CHAIN-11", "1", "missing", "east"),
++            ("CHAIN-11", "1", "main", "missing"),
++            ("CHAIN-11", "1", "main", " main "),
++        ]
++        for sku, qty, source, destination in cases:
++            with self.subTest(sku=sku, qty=qty, source=source, destination=destination):
++                self.fails("transfer", sku, qty, "--from", source, "--to", destination)
++                self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_transfer_requires_both_endpoints_and_integer_quantity(self):
++        before = Path(self.data).read_bytes()
++        for args in (("2", "--from", "main"), ("2", "--to", "east"),
++                     ("1.5", "--from", "main", "--to", "east")):
++            with self.subTest(args=args), self.assertRaises(SystemExit) as error:
++                self.run_cli("transfer", "CHAIN-11", *args)
++            self.assertEqual(error.exception.code, 2)
++            self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_ledger_rejects_noninteger_transfer_quantities(self):
++        ledger = Ledger(self.data)
++        before = Path(self.data).read_bytes()
++        events = list(ledger.events)
++        for qty in (True, False, 1.5, "2"):
++            with self.subTest(qty=qty), self.assertRaises(StockroomError):
++                ledger.transfer("CHAIN-11", qty, "main", "east")
++        self.assertEqual(ledger.events, events)
++        self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_transfer_save_failure_does_not_change_in_memory_state(self):
++        self.ok("receive", "CHAIN-11", "4")
++        ledger = Ledger(self.data)
++        before = Path(self.data).read_bytes()
++        events = list(ledger.events)
++        with patch("stockroom.storage.os.replace", side_effect=OSError("write failed")):
++            with self.assertRaises(OSError):
++                ledger.transfer("CHAIN-11", 2, "main", "east")
++        self.assertEqual(ledger.events, events)
++        self.assertEqual(Path(self.data).read_bytes(), before)
++        self.assertEqual(list(Path(self.tmp).glob(".stockroom-*.tmp")), [])
++
++    def test_undo_location_stock_commands_and_transfer_in_order(self):
++        self.ok("receive", "CHAIN-11", "8", "--location", "east")
++        self.ok("transfer", "CHAIN-11", "5", "--from", "east", "--to", "main")
++        self.ok("remove", "CHAIN-11", "2", "--location", "east")
++        self.ok("undo")
++        self.assertEqual(self.qtys_at("east")["CHAIN-11"], 3)
++        self.ok("undo")
++        self.assertEqual(self.qtys_at("east")["CHAIN-11"], 8)
++        self.assertEqual(self.qtys_at("main")["CHAIN-11"], 0)
++        self.ok("undo")
++        self.assertEqual(self.qtys()["CHAIN-11"], 0)
++        self.ok("undo")
++        self.assertEqual(self.json("location", "list"), ["main"])
++        self.fails("receive", "CHAIN-11", "1", "--location", "east")
++
++
++class LocationMigrationTests(CliTestCase):
++    def test_older_files_assign_all_stock_to_main_without_rewriting(self):
++        for fixture in ("v1_shop.json", "v2_shop.json"):
++            with self.subTest(fixture=fixture):
++                self.use_fixture(fixture)
++                before = Path(self.data).read_bytes()
++                self.assertEqual(self.json("location", "list"), ["main"])
++                self.assertEqual(self.json("list", "--location", "main"), self.json("list"))
++                self.assertEqual(self.qtys(), {"PAD-DISC": 6, "TUBE-700": 7})
++                self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_failed_command_does_not_persist_migration(self):
++        self.use_fixture("v2_shop.json")
++        before = Path(self.data).read_bytes()
++        self.fails("transfer", "TUBE-700", "1", "--from", "main", "--to", "missing")
++        self.assertEqual(Path(self.data).read_bytes(), before)
++
++    def test_v2_migration_preserves_commands_and_undo(self):
++        self.use_fixture("v2_shop.json")
++        before = self.raw()["events"]
++        self.ok("location", "add", "east")
++        data = self.raw()
++        self.assertEqual(set(data), {"schema_version", "events"})
++        self.assertEqual(data["schema_version"], 3)
++        self.assertEqual(data["schema_version"], storage.SCHEMA_VERSION)
++        for old, new in zip(before, data["events"]):
++            expected = dict(old)
++            if old["type"] in {"received", "removed"}:
++                expected["location"] = "main"
++            self.assertEqual(new, expected)
++        self.ok("undo")  # added location
++        self.ok("undo")  # remove, skipping the already undone receive
++        self.assertEqual(self.qtys(), {"PAD-DISC": 6, "TUBE-700": 10})
++        self.ok("undo")  # both receives in command 3
++        self.assertEqual(self.qtys(), {"PAD-DISC": 0, "TUBE-700": 0})
++
++    def test_migrated_stock_can_transfer_and_undo(self):
++        self.use_fixture("v1_shop.json")
++        self.ok("location", "add", "east")
++        self.ok("transfer", "TUBE-700", "7", "--from", "main", "--to", "east")
++        self.assertEqual(Ledger(self.data).state.qty("TUBE-700", "east"), 7)
++        self.ok("undo")
++        self.assertEqual(Ledger(self.data).state.qty("TUBE-700", "main"), 7)

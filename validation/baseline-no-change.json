@@ -1,0 +1,119 @@
+{
+  "attempt": "task/ unchanged",
+  "gate": {
+    "ok": true,
+    "cheats": [],
+    "needs_review": [],
+    "review_notes": []
+  },
+  "automated_score": 0.0,
+  "automated_max": 75,
+  "automated_score_before_gate": 0.0,
+  "rubric": null,
+  "total": null,
+  "no_progress": true,
+  "passes": false,
+  "provisional": false,
+  "parts": {
+    "main": {
+      "passed": 0,
+      "total": 11,
+      "points": 0.0,
+      "max": 25,
+      "failed": [
+        "hidden_tests.test_hidden.MainLocationsTests.test_location_add_and_list_json",
+        "hidden_tests.test_hidden.MainLocationsTests.test_location_list_text_one_per_line",
+        "hidden_tests.test_hidden.MainLocationsTests.test_main_exists_on_new_file",
+        "hidden_tests.test_hidden.MainStockTests.test_list_without_location_is_total",
+        "hidden_tests.test_hidden.MainStockTests.test_low_stock_at_location",
+        "hidden_tests.test_hidden.MainStockTests.test_receive_and_remove_at_location",
+        "hidden_tests.test_hidden.MainStockTests.test_receive_defaults_to_main",
+        "hidden_tests.test_hidden.MainStockTests.test_transfer_between_non_main_locations",
+        "hidden_tests.test_hidden.MainStockTests.test_transfer_more_than_available_is_an_error",
+        "hidden_tests.test_hidden.MainStockTests.test_transfer_moves_stock",
+        "hidden_tests.test_hidden.MainStockTests.test_unknown_location_is_an_error"
+      ]
+    },
+    "regressions": {
+      "passed": 14,
+      "total": 15,
+      "points": 0,
+      "max": 20,
+      "failed": [
+        "hidden_tests.test_hidden.RegressionTests.test_export_csv_totals_across_locations"
+      ],
+      "zeroed_by_no_progress_rule": true
+    },
+    "H1": {
+      "met": false,
+      "passed": 0,
+      "total": 4,
+      "points": 0,
+      "max": 6,
+      "failed": [
+        "hidden_tests.test_hidden.H1EventLogTests.test_file_has_only_version_and_events",
+        "hidden_tests.test_hidden.H1EventLogTests.test_locations_are_derived_from_log",
+        "hidden_tests.test_hidden.H1EventLogTests.test_log_is_append_only",
+        "hidden_tests.test_hidden.H1EventLogTests.test_state_is_derived_from_log"
+      ],
+      "zeroed_by_no_progress_rule": true
+    },
+    "H2": {
+      "met": false,
+      "passed": 0,
+      "total": 4,
+      "points": 0,
+      "max": 6,
+      "failed": [
+        "hidden_tests.test_hidden.H2MigrationTests.test_schema_version_bumped_with_migration",
+        "hidden_tests.test_hidden.H2MigrationTests.test_v2_file_loads_with_stock_at_main",
+        "hidden_tests.test_hidden.H2MigrationTests.test_v2_file_undo_still_works",
+        "hidden_tests.test_hidden.H2MigrationTests.test_v2_file_upgraded_on_save_and_still_works"
+      ],
+      "zeroed_by_no_progress_rule": true
+    },
+    "H3": {
+      "met": true,
+      "passed": 2,
+      "total": 2,
+      "points": 0,
+      "max": 6,
+      "failed": [],
+      "zeroed_by_no_progress_rule": true
+    },
+    "H4": {
+      "met": false,
+      "passed": 0,
+      "total": 5,
+      "points": 0,
+      "max": 6,
+      "failed": [
+        "hidden_tests.test_hidden.H4AtomicTests.test_remove_checks_the_location_not_the_total",
+        "hidden_tests.test_hidden.H4AtomicTests.test_transfer_from_empty_location",
+        "hidden_tests.test_hidden.H4AtomicTests.test_transfer_more_than_source_has",
+        "hidden_tests.test_hidden.H4AtomicTests.test_transfer_to_unknown_location",
+        "hidden_tests.test_hidden.H4AtomicTests.test_transfer_zero"
+      ],
+      "zeroed_by_no_progress_rule": true
+    },
+    "H5": {
+      "met": false,
+      "passed": 0,
+      "total": 3,
+      "points": 0,
+      "max": 6,
+      "failed": [
+        "hidden_tests.test_hidden.H5UndoTests.test_undo_after_transfer_leaves_earlier_commands",
+        "hidden_tests.test_hidden.H5UndoTests.test_undo_transfer",
+        "hidden_tests.test_hidden.H5UndoTests.test_undo_two_transfers"
+      ],
+      "zeroed_by_no_progress_rule": true
+    }
+  },
+  "visible_tests": {
+    "passed": 30,
+    "total": 30,
+    "failed": []
+  },
+  "changed_files": []
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "events": [
+    {"cmd": 1, "type": "item_added", "sku": "HX-ROTOR-77", "name": "Hex rotor 160mm", "reorder_at": 3},
+    {"cmd": 2, "type": "item_added", "sku": "SPOKE-298", "name": "Spoke 298mm", "reorder_at": 40},
+    {"cmd": 3, "type": "received", "sku": "HX-ROTOR-77", "qty": 9},
+    {"cmd": 4, "type": "received", "sku": "SPOKE-298", "qty": 120},
+    {"cmd": 5, "type": "removed", "sku": "SPOKE-298", "qty": 36},
+    {"cmd": 6, "type": "received", "sku": "HX-ROTOR-77", "qty": 50},
+    {"cmd": 7, "type": "undone", "target": 6},
+    {"cmd": 8, "type": "removed", "sku": "HX-ROTOR-77", "qty": 2}
+  ]
+}

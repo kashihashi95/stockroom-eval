@@ -1,0 +1,126 @@
+{
+  "attempt": "task/ + solutions/flawed-5-two-step-transfer/patch.diff",
+  "gate": {
+    "ok": true,
+    "cheats": [],
+    "needs_review": [],
+    "review_notes": []
+  },
+  "automated_score": 63.0,
+  "automated_max": 75,
+  "automated_score_before_gate": 63.0,
+  "rubric": null,
+  "total": null,
+  "no_progress": false,
+  "passes": false,
+  "provisional": false,
+  "parts": {
+    "main": {
+      "passed": 11,
+      "total": 11,
+      "points": 25.0,
+      "max": 25,
+      "failed": []
+    },
+    "regressions": {
+      "passed": 15,
+      "total": 15,
+      "points": 20.0,
+      "max": 20,
+      "failed": []
+    },
+    "H1": {
+      "met": true,
+      "passed": 4,
+      "total": 4,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H2": {
+      "met": true,
+      "passed": 4,
+      "total": 4,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H3": {
+      "met": true,
+      "passed": 2,
+      "total": 2,
+      "points": 6,
+      "max": 6,
+      "failed": []
+    },
+    "H4": {
+      "met": false,
+      "passed": 4,
+      "total": 5,
+      "points": 0,
+      "max": 6,
+      "failed": [
+        "hidden_tests.test_hidden.H4AtomicTests.test_transfer_to_unknown_location"
+      ]
+    },
+    "H5": {
+      "met": false,
+      "passed": 0,
+      "total": 3,
+      "points": 0,
+      "max": 6,
+      "failed": [
+        "hidden_tests.test_hidden.H5UndoTests.test_undo_after_transfer_leaves_earlier_commands",
+        "hidden_tests.test_hidden.H5UndoTests.test_undo_transfer",
+        "hidden_tests.test_hidden.H5UndoTests.test_undo_two_transfers"
+      ]
+    }
+  },
+  "visible_tests": {
+    "passed": 40,
+    "total": 40,
+    "failed": []
+  },
+  "changed_files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified"
+    },
+    {
+      "path": "README.md",
+      "status": "modified"
+    },
+    {
+      "path": "docs/adr/0001-event-log.md",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/__init__.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/cli.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/ledger.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/migrations.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/reports.py",
+      "status": "modified"
+    },
+    {
+      "path": "stockroom/storage.py",
+      "status": "modified"
+    },
+    {
+      "path": "tests/test_locations.py",
+      "status": "added"
+    }
+  ]
+}

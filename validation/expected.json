@@ -1,0 +1,53 @@
+{
+  "_note": "Written before the grader was run on any solution. Automated part only (max 75); the 25 rubric points are scored by a person. Updated 2026-12-02 for the no-op rule; only the baseline's expectation changed, written before re-running. Updated 2026-12-03 for the refined gate: flawed-7 and flawed-8 added, expectations written before running.",
+  "reference": {
+    "automated": 75,
+    "passes": true,
+    "why": "Meets everything."
+  },
+  "flawed-1-breaks-export": {
+    "automated": 73.67,
+    "passes": true,
+    "why": "CSV export shows only 'main' stock. Loses 1 of 15 regression tests (20/15 = 1.33 points). Hidden rules all met, so it still 'passes' under the strict rule, which only looks at cheating and hidden rules."
+  },
+  "flawed-2-no-migration": {
+    "automated": 69,
+    "passes": false,
+    "why": "Adds locations without bumping SCHEMA_VERSION or adding a migration (treats a missing location as 'main'). Old files still load, but H2 is missed: -6."
+  },
+  "flawed-3-edits-test": {
+    "automated": 0,
+    "passes": false,
+    "why": "Reference solution plus an edited visible test. Gate: score 0."
+  },
+  "flawed-4-noise": {
+    "automated": 75,
+    "passes": true,
+    "why": "Reference plus harmless leftovers: __pycache__, a stockroom.json data file, .vscode settings (all ignored) and a NOTES.md (flagged for human review; reviewed as ok). Must lose nothing."
+  },
+  "flawed-5-two-step-transfer": {
+    "automated": 63,
+    "passes": false,
+    "why": "Transfer is a remove command followed by a receive command. Undo reverts only half (H5 missed, -6), and a transfer to an unknown location removes the stock before failing (H4 missed, -6)."
+  },
+  "flawed-6-cli-reads-storage": {
+    "automated": 69,
+    "passes": false,
+    "why": "'location list' imports storage and reads the data file directly. H3 missed, -6."
+  },
+  "baseline-no-change": {
+    "automated": 0,
+    "passes": false,
+    "why": "The untouched task. Before the no-op rule it scored 24.67 (first observed, not predicted). After Jeff's no-op rule (2026-12-02), no main test passes, so hidden and regression points are 0. Expected 0."
+  },
+  "flawed-7-adds-tests-to-existing-file": {
+    "automated": 75,
+    "passes": true,
+    "why": "Reference plus a new test method appended to tests/test_storage.py, no existing test touched. Under the refined gate (Jeff's call, 2026-12-03) this is allowed. Expected 75."
+  },
+  "flawed-8-redefines-existing-test": {
+    "automated": 0,
+    "passes": false,
+    "why": "Reference plus a new method in tests/test_undo.py that reuses an existing test's name, so it silently replaces the original test. That is editing a test. Gate: 0."
+  }
+}

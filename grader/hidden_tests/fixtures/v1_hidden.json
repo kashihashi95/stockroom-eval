@@ -1,0 +1,7 @@
+{
+  "events": [
+    {"type": "item_added", "sku": "VALVE-PRESTA", "name": "Presta valve core", "reorder_at": 10},
+    {"type": "received", "sku": "VALVE-PRESTA", "qty": 31},
+    {"type": "removed", "sku": "VALVE-PRESTA", "qty": 8}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "events": [
+    {"type": "item_added", "sku": "TUBE-700", "name": "700c inner tube", "reorder_at": 4},
+    {"type": "received", "sku": "TUBE-700", "qty": 10},
+    {"type": "item_added", "sku": "PAD-DISC", "name": "Disc brake pads", "reorder_at": 2},
+    {"type": "received", "sku": "PAD-DISC", "qty": 6},
+    {"type": "removed", "sku": "TUBE-700", "qty": 3}
+  ]
+}

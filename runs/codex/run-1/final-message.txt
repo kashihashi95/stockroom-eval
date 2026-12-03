@@ -1,0 +1,10 @@
+Implemented per-location stock with permanent `main`, automatic migration of existing stock, location commands, atomic undoable transfers, and location-aware reports. Existing defaults and JSON/CSV fields are preserved.
+
+Changed paths:
+
+- `stockroom/cli.py`, `ledger.py`, `reports.py`: commands, validation, balances, transfers, and undo.
+- `stockroom/storage.py`, `migrations.py`, `__init__.py`: schema migration and version 0.5.0.
+- `tests/test_locations.py`, `tests/fixtures/v2_shop.json`: 22 new regression tests.
+- [README.md](~/stockroom-runs/codex-run1/README.md) and [CHANGELOG.md](~/stockroom-runs/codex-run1/CHANGELOG.md): usage and release notes.
+
+Verification: **52 tests passed**, including all 30 original tests unchanged. `pycodestyle --ignore=E501 stockroom tests` and `git diff --check` passed.
